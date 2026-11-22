@@ -38,6 +38,7 @@ import SupportWidget from "./SupportWidget";
 /** Estrutura reutilizada somente pelas áreas autenticadas. */
 export default function DashboardLayout({
   children,
+  professionalDashboard,
   showInvites = false,
   pendingInviteCount = 0,
   pendingInvites = [],
@@ -71,9 +72,12 @@ export default function DashboardLayout({
   const [invitesLoading, setInvitesLoading] = useState(false);
   const [invitesError, setInvitesError] = useState("");
   const [blockedInvite, setBlockedInvite] = useState(null);
-  const [businessRole, setBusinessRole] = useState("");
-  const [layoutBusinessId, setLayoutBusinessId] = useState(null);
-  const [layoutBusinessName, setLayoutBusinessName] = useState("");
+  const [fetchedDashboard, setFetchedDashboard] = useState(null);
+  const dashboard =
+    professionalDashboard === undefined ? fetchedDashboard : professionalDashboard;
+  const businessRole = String(dashboard?.loggedMemberRole || "").toUpperCase();
+  const layoutBusinessId = dashboard?.businessId || dashboard?.business?.id || null;
+  const layoutBusinessName = dashboard?.businessName || dashboard?.business?.name || "";
   const navigationRef = useRef(null);
   const navigationTriggerRef = useRef(null);
 
@@ -224,20 +228,10 @@ export default function DashboardLayout({
       return undefined;
     getProfessionalDashboard()
       .then((dashboard) => {
-        if (active) {
-          setBusinessRole(
-            String(dashboard?.loggedMemberRole || "").toUpperCase(),
-          );
-          setLayoutBusinessId(
-            dashboard?.businessId || dashboard?.business?.id || null,
-          );
-          setLayoutBusinessName(
-            dashboard?.businessName || dashboard?.business?.name || "",
-          );
-        }
+        if (active) setFetchedDashboard(dashboard);
       })
       .catch(() => {
-        if (active) setBusinessRole("");
+        if (active) setFetchedDashboard(null);
       });
     return () => {
       active = false;

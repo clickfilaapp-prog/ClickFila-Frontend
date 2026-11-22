@@ -971,6 +971,7 @@ export default function ProfessionalDashboard() {
 
   return (
     <DashboardLayout
+      professionalDashboard={dashboard}
       showInvites
       pendingInviteCount={dashboard?.pendingInvites?.length || 0}
       pendingInvites={dashboard?.pendingInvites || []}

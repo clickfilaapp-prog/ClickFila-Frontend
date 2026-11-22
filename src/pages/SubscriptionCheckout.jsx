@@ -22,7 +22,9 @@ import {
   createSubscriptionCheckout,
   getMySubscription,
   getPlans,
+  pollSubscriptionUntilActive,
 } from "../services/billing";
+import { formatSavedCard } from "../utils/billing";
 import { isValidCpfCnpj } from "../utils/documentValidation";
 import { useViaCep } from "../hooks/useViaCep";
 
@@ -195,6 +197,7 @@ export default function SubscriptionCheckout() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [cardConfirmation, setCardConfirmation] = useState(null);
   const [savedCard] = useState(location.state?.savedCard || null);
   const [cardChoice, setCardChoice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
@@ -338,6 +341,14 @@ export default function SubscriptionCheckout() {
         const response = await createSubscriptionCheckout(payload);
         if (usingPix) {
           setPixData(response || { pixQrCodeBase64: null, pixCopiaECola: null });
+        } else if (String(response?.status || "").toUpperCase() !== "ACTIVE") {
+          setSuccess(true);
+          setCardConfirmation("processing");
+          const result = await pollSubscriptionUntilActive();
+          setCardConfirmation(result.active ? "confirmed" : "pending");
+          if (result.active) clearProfessionalDashboardCache();
+        } else {
+          setCardConfirmation("confirmed");
         }
       }
       setValues((current) => ({ ...current, ccv: "" }));
@@ -450,28 +461,46 @@ export default function SubscriptionCheckout() {
             <h1>
               {changingPlan
                 ? "Troca de plano agendada"
+                : cardConfirmation === "processing"
+                  ? "Processando pagamento no cartão..."
+                  : cardConfirmation === "confirmed"
+                    ? "Pagamento confirmado!"
                 : "Pagamento enviado com sucesso"}
             </h1>
             <p>
               {changingPlan
                 ? "O novo plano será cobrado e entrará em vigor ao final do ciclo já pago."
+                : cardConfirmation === "processing"
+                  ? "Aguardando a confirmação do pagamento. Isso pode levar alguns instantes."
+                  : cardConfirmation === "confirmed"
+                    ? "Seu acesso foi liberado."
+                    : cardConfirmation === "pending"
+                      ? "Pagamento em processamento. A confirmação pode levar alguns instantes."
                 : "Estamos aguardando a confirmação do pagamento. Seu acesso será ativado automaticamente em seguida."}
             </p>
             <button
               className="billing-primary"
               type="button"
+              disabled={cardConfirmation === "processing"}
               onClick={() =>
                 navigate(changingPlan ? "/billing" : "/professionalDashboard", {
                   replace: true,
                   state: {
                     toast: changingPlan
                       ? "Troca de plano agendada com sucesso!"
-                      : "Pagamento enviado com sucesso!",
+                      : cardConfirmation === "confirmed"
+                        ? "Pagamento confirmado! Acesso liberado."
+                        : "Pagamento em processamento. A confirmação pode levar alguns instantes.",
                   },
                 })
               }
             >
-              {changingPlan ? "Voltar para assinatura" : "Ir para o painel"}
+              {cardConfirmation === "processing" ? (
+                <>
+                  <LoaderCircle className="billing-spinner" size={18} />{" "}
+                  Processando...
+                </>
+              ) : changingPlan ? "Voltar para assinatura" : "Ir para o painel"}
             </button>
           </section>
         ) : (
@@ -598,8 +627,7 @@ export default function SubscriptionCheckout() {
                           <CreditCard size={22} />
                           <span>
                             <strong>
-                              Usar {savedCard.brand || "cartão"} final{" "}
-                              {savedCard.lastFourDigits}
+                              Usar {formatSavedCard(savedCard)}
                             </strong>
                             <small>Cartão já cadastrado</small>
                           </span>

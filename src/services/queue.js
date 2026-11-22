@@ -126,7 +126,9 @@ const DASHBOARD_DEDUPLICATION_MS = 750;
 
 export async function getProfessionalDashboard({ force = false } = {}) {
   const now = Date.now();
-  if (!force && dashboardRequest) return dashboardRequest;
+  // A forced refresh may bypass cached data, but it must never duplicate an
+  // identical request that is already in flight.
+  if (dashboardRequest) return dashboardRequest;
   if (
     !force &&
     dashboardCache &&

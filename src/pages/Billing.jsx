@@ -21,7 +21,6 @@ import {
   clearProfessionalDashboardCache,
   deactivateBusiness,
   getMyBusiness,
-  getProfessionalDashboard,
   updateMyBusiness,
 } from "../services/queue";
 import {
@@ -29,9 +28,12 @@ import {
   getMySubscription,
   getPlans,
   getSubscriptionPixQrCode,
+  pollSubscriptionUntilActive,
+  reactivateSubscription,
   regularizeSubscription,
   updateSubscriptionPaymentMethod,
 } from "../services/billing";
+import { formatSavedCard, isDateBeforeToday } from "../utils/billing";
 
 const money = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -107,6 +109,17 @@ function billingDaysUntil(value) {
   return Math.round((dueDate.getTime() - today.getTime()) / 86400000);
 }
 
+function todayInSaoPaulo() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
+  return `${value.year}-${value.month}-${value.day}`;
+}
+
 function normalizePixData(response) {
   if (!response) return null;
   const pixQrCodeBase64 = response.pixQrCodeBase64 || response.encodedImage;
@@ -147,6 +160,8 @@ export default function Billing() {
   const [confirmDeactivate, setConfirmDeactivate] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [cancelingSubscription, setCancelingSubscription] = useState(false);
+  const [reactivatingSubscription, setReactivatingSubscription] =
+    useState(false);
   const [updatingCard, setUpdatingCard] = useState(false);
   const [updatingRejectedCard, setUpdatingRejectedCard] = useState(false);
   const [regularizingSubscription, setRegularizingSubscription] =
@@ -169,26 +184,15 @@ export default function Billing() {
             throw requestError;
           });
         const optionalBusiness = getMyBusiness().catch(() => null);
-        const navigationBusinessId = location.state?.businessId || null;
         const navigationRole = String(
           location.state?.businessRole || "",
         ).toUpperCase();
-        const dashboardRequest =
-          navigationBusinessId && navigationRole
-            ? Promise.resolve({
-                businessId: navigationBusinessId,
-                loggedMemberRole: navigationRole,
-              })
-            : getProfessionalDashboard();
-        const [dashboard, currentBusiness, currentSubscription] =
-          await Promise.all([
-            dashboardRequest,
-            optionalBusiness,
-            optional404(getMySubscription()),
-          ]);
+        const [currentBusiness, currentSubscription] = await Promise.all([
+          optionalBusiness,
+          optional404(getMySubscription()),
+        ]);
         if (!active) return;
-        const role = String(dashboard?.loggedMemberRole || "").toUpperCase();
-        if (role && role !== "OWNER") {
+        if (navigationRole && navigationRole !== "OWNER") {
           navigate("/professionalDashboard", { replace: true });
           return;
         }
@@ -198,17 +202,15 @@ export default function Billing() {
           currentBusiness ||
           {};
         const loadedBusiness = {
-          ...(dashboard?.business || {}),
           ...businessPayload,
           id: firstValue(
             businessPayload?.id,
             businessPayload?.businessId,
-            dashboard?.businessId,
+            location.state?.businessId,
           ),
           name: firstValue(
             businessPayload?.name,
             businessPayload?.businessName,
-            dashboard?.businessName,
           ),
         };
         setBusiness(loadedBusiness);
@@ -227,7 +229,11 @@ export default function Billing() {
   }, [navigate, location.state?.businessId, location.state?.businessRole]);
 
   useEffect(() => {
-    if (!successMessage) return undefined;
+    if (
+      !successMessage ||
+      successMessage === "Processando pagamento no cartão..."
+    )
+      return undefined;
     const timer = window.setTimeout(() => setSuccessMessage(""), 5000);
     return () => window.clearTimeout(timer);
   }, [successMessage]);
@@ -272,8 +278,19 @@ export default function Billing() {
     currentPlan?.id,
   );
   const cancelAtPeriodEnd = Boolean(subscription?.cancelAtPeriodEnd);
-  const canReactivateSubscription = status === "CANCELED" || cancelAtPeriodEnd;
-  const displayedStatus = canReactivateSubscription ? "CANCELED" : status;
+  const canceledSubscription =
+    status === "CANCELED" || (status === "ACTIVE" && cancelAtPeriodEnd);
+  const currentPeriodEndDate = String(
+    subscription?.currentPeriodEnd || "",
+  ).slice(0, 10);
+  const hasValidCanceledDays = Boolean(
+    canceledSubscription &&
+      /^\d{4}-\d{2}-\d{2}$/.test(currentPeriodEndDate) &&
+      currentPeriodEndDate >= todayInSaoPaulo(),
+  );
+  const canceledSubscriptionExpired =
+    canceledSubscription && !hasValidCanceledDays;
+  const displayedStatus = canceledSubscription ? "CANCELED" : status;
   const savedCreditCard = subscription?.creditCard || null;
   const paymentMethod = String(
     firstValue(
@@ -295,7 +312,6 @@ export default function Billing() {
       : null;
   const hasPendingPayment = subscription?.hasPendingPayment === true;
   const trialDays = daysUntil(periodEnd);
-  const remainingCanceledDays = billingDaysUntil(periodEnd);
   const pendingDays = billingDaysUntil(subscription?.currentPeriodEnd);
   const pendingPeriodEnd = subscription?.currentPeriodEnd;
   const activePaymentNeedsAttention =
@@ -322,11 +338,11 @@ export default function Billing() {
             ? `Sua fatura do dia ${formatDate(pendingPeriodEnd)} está vencida. Regularize o pagamento via PIX para não perder o acesso.`
             : "Sua fatura está vencida. Houve uma falha na cobrança automática do cartão. Atualize seus dados para regularizar.",
       };
-    if (status === "CANCELED" || cancelAtPeriodEnd)
+    if (canceledSubscription)
       return {
         className: "canceled",
         message:
-          remainingCanceledDays !== null && remainingCanceledDays > 0
+          hasValidCanceledDays
             ? `Sua assinatura está cancelada, mas você ainda tem acesso até ${formatDate(periodEnd)}.`
             : "Sua assinatura está cancelada.",
       };
@@ -439,6 +455,32 @@ export default function Billing() {
     }
   }
 
+  useEffect(() => {
+    if (!canceledSubscriptionExpired) return undefined;
+    setShowPlans(true);
+    if (plansLoaded) return undefined;
+
+    let active = true;
+    setLoadingPlans(true);
+    setError("");
+    getPlans()
+      .then((availablePlans) => {
+        if (!active) return;
+        setPlans(Array.isArray(availablePlans) ? availablePlans : []);
+        setPlansLoaded(true);
+      })
+      .catch((requestError) => {
+        if (active) setError(requestError.message);
+      })
+      .finally(() => {
+        if (active) setLoadingPlans(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [canceledSubscriptionExpired, plansLoaded]);
+
   async function saveBusinessName(event) {
     event.preventDefault();
     const name = businessName.trim();
@@ -517,6 +559,37 @@ export default function Billing() {
     }
   }
 
+  async function handleSubscriptionReactivation() {
+    if (reactivatingSubscription) return;
+    setReactivatingSubscription(true);
+    setError("");
+    setSuccessMessage("");
+    try {
+      await reactivateSubscription();
+      const updatedSubscription = await getMySubscription();
+      setSubscription(updatedSubscription);
+      setShowPlans(false);
+      clearProfessionalDashboardCache();
+      setSuccessMessage("Assinatura reativada com sucesso!");
+    } catch (requestError) {
+      if (
+        requestError.status === 400 &&
+        requestError.code === "SUBSCRIPTION_EXPIRED"
+      ) {
+        try {
+          const updatedSubscription = await getMySubscription();
+          setSubscription(updatedSubscription);
+        } catch (refreshError) {
+          setError(refreshError.message);
+        }
+      } else {
+        setError(requestError.message);
+      }
+    } finally {
+      setReactivatingSubscription(false);
+    }
+  }
+
   async function showPendingPix() {
     if (loadingPix) return;
     setLoadingPix(true);
@@ -559,6 +632,23 @@ export default function Billing() {
     }
   }
 
+  async function confirmCardPayment() {
+    setSuccessMessage("Processando pagamento no cartão...");
+    try {
+      const result = await pollSubscriptionUntilActive();
+      if (result.subscription) setSubscription(result.subscription);
+      clearProfessionalDashboardCache();
+      setSuccessMessage(
+        result.active
+          ? "Pagamento confirmado! Acesso liberado."
+          : "Pagamento em processamento. A confirmação pode levar alguns instantes.",
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+      setSuccessMessage("");
+    }
+  }
+
   return (
     <DashboardLayout tutorialReady={false}>
       <main className="billing-main">
@@ -597,7 +687,6 @@ export default function Billing() {
         )}
         {updatingCard && (
           <CreditCardUpdateModal
-            planId={currentPlanCode}
             savedCard={updatingRejectedCard ? null : savedCreditCard}
             initialPaymentMethod={
               status === "PENDING" ? "CREDIT_CARD" : paymentMethod
@@ -626,14 +715,15 @@ export default function Billing() {
                 response?.pixCopiaECola
               )
                 setPixData(response);
-              setSuccessMessage(
-                updatedPaymentMethod === "PIX"
-                  ? "Forma de pagamento alterada para PIX!"
-                  : "Cartão atualizado com sucesso!",
-              );
-              getMySubscription()
-                .then(setSubscription)
-                .catch(() => {});
+              if (updatedPaymentMethod === "PIX") {
+                setSuccessMessage("Forma de pagamento alterada para PIX!");
+                getMySubscription().then(setSubscription).catch(() => {});
+              } else if (status === "PENDING") {
+                confirmCardPayment();
+              } else {
+                setSuccessMessage("Cartão atualizado com sucesso!");
+                getMySubscription().then(setSubscription).catch(() => {});
+              }
             }}
             onInvalidSubscription={() => {
               setUpdatingCard(false);
@@ -646,11 +736,7 @@ export default function Billing() {
         )}
         {regularizingSubscription && (
           <CreditCardUpdateModal
-            savedCard={
-              ["PAST_DUE", "SUSPENDED"].includes(status)
-                ? null
-                : savedCreditCard
-            }
+            savedCard={savedCreditCard}
             initialPaymentMethod={
               regularizationInitialMethod ||
               (savedCreditCard ? "CREDIT_CARD" : "PIX")
@@ -689,13 +775,7 @@ export default function Billing() {
                     : "Solicitação enviada. Estamos gerando seu QR Code PIX.",
                 );
               } else {
-                setSubscription((current) => ({
-                  ...current,
-                  status: "ACTIVE",
-                  hasPendingPayment: false,
-                }));
-                clearProfessionalDashboardCache();
-                setSuccessMessage("Acesso liberado!");
+                confirmCardPayment();
               }
             }}
             onInvalidSubscription={() => {
@@ -924,8 +1004,7 @@ export default function Billing() {
                     <div>
                       <span>Cartão atual</span>
                       <strong>
-                        {creditCard.brand || "Cartão"} final{" "}
-                        {creditCard.lastFourDigits}
+                        {formatSavedCard(creditCard)}
                       </strong>
                     </div>
                   </div>
@@ -955,6 +1034,9 @@ export default function Billing() {
                         <small>
                           {activePaymentNeedsAttention
                             ? "Aguardando pagamento"
+                            : !hasPendingPayment &&
+                                isDateBeforeToday(subscription?.currentPeriodEnd)
+                              ? "Processando renovação..."
                             : "Em dia"}
                         </small>
                       )}
@@ -1111,7 +1193,7 @@ export default function Billing() {
                   </div>
                 </>
               )}
-              {status === "PENDING" && !canReactivateSubscription && (
+              {status === "PENDING" && !canceledSubscription && (
                 <>
                   {hasPendingPayment && paymentMethod === "PIX" && (
                     <button
@@ -1171,19 +1253,29 @@ export default function Billing() {
                   </div>
                 </>
               )}
-              {canReactivateSubscription && (
-                <button
-                  className="billing-primary trial-subscribe-button"
-                  type="button"
-                  disabled={loadingPlans}
-                  onClick={togglePlans}
-                >
-                  {loadingPlans
-                    ? "Carregando planos..."
-                    : showPlans
-                      ? "Ocultar planos"
-                      : "Ativar novamente"}
-                </button>
+              {hasValidCanceledDays && (
+                <div className="pending-subscription-actions">
+                  <p>
+                    Sua assinatura será reativada no plano atual sem cobrança
+                    hoje. A próxima renovação ocorrerá em{" "}
+                    {formatDate(subscription?.currentPeriodEnd)}.
+                  </p>
+                  <button
+                    className="billing-primary trial-subscribe-button"
+                    type="button"
+                    disabled={reactivatingSubscription}
+                    onClick={handleSubscriptionReactivation}
+                  >
+                    {reactivatingSubscription ? (
+                      <>
+                        <LoaderCircle className="billing-spinner" size={17} />{" "}
+                        Reativando...
+                      </>
+                    ) : (
+                      "Reativar assinatura"
+                    )}
+                  </button>
+                </div>
               )}
               {status === "ACTIVE" && !cancelAtPeriodEnd && (
                 <div className="active-subscription-actions">
@@ -1254,7 +1346,11 @@ export default function Billing() {
             </>
           )}
 
-          {showPlans && !loadingPlans && (
+          {canceledSubscriptionExpired && loadingPlans && (
+            <p className="billing-loading">Carregando planos...</p>
+          )}
+
+          {showPlans && !loadingPlans && !hasValidCanceledDays && (
             <div className="embedded-plans">
               <div className="plans-grid">
                 {plans.map((plan) => (
@@ -1280,15 +1376,13 @@ export default function Billing() {
                       className="billing-primary"
                       type="button"
                       disabled={
-                        !canReactivateSubscription &&
+                        !canceledSubscriptionExpired &&
                         matchesCurrentPlan(plan, subscription)
                       }
                       onClick={() => subscribe(plan)}
                     >
-                      {canReactivateSubscription &&
-                      matchesCurrentPlan(plan, subscription)
-                        ? "Reativar este plano"
-                        : matchesCurrentPlan(plan, subscription)
+                      {matchesCurrentPlan(plan, subscription) &&
+                      !canceledSubscriptionExpired
                           ? "Seu plano atual"
                           : "Escolher plano"}
                     </button>

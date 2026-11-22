@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { CreditCard, LoaderCircle, QrCode, ShieldCheck, X } from "lucide-react";
 import { updateSubscriptionPaymentMethod } from "../../services/billing";
+import { formatSavedCard } from "../../utils/billing";
 import { isValidCpfCnpj } from "../../utils/documentValidation";
 import { useViaCep } from "../../hooks/useViaCep";
 
@@ -140,7 +141,6 @@ function Field({
 }
 
 export default function CreditCardUpdateModal({
-  planId,
   savedCard = null,
   initialValues = {},
   initialPaymentMethod = "CREDIT_CARD",
@@ -255,10 +255,7 @@ export default function CreditCardUpdateModal({
       };
       const response = onSubmitPayment
         ? await onSubmitPayment(paymentPayload)
-        : await updateSubscriptionPaymentMethod({
-            planId,
-            ...paymentPayload,
-          });
+        : await updateSubscriptionPaymentMethod(paymentPayload);
       onSuccess(effectivePaymentMethod, response);
     } catch (requestError) {
       setValues((current) => ({ ...current, ccv: "" }));
@@ -333,8 +330,7 @@ export default function CreditCardUpdateModal({
                   <CreditCard size={22} />
                   <span>
                     <strong>
-                      Cartão {savedCard.brand || savedCard.cardBrand || "salvo"}{" "}
-                      final {savedCard.lastFourDigits}
+                      {formatSavedCard(savedCard)}
                     </strong>
                     <small>Usar cartão salvo</small>
                   </span>

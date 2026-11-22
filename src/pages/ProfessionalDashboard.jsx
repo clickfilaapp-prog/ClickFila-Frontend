@@ -122,9 +122,7 @@ export default function ProfessionalDashboard() {
       setError("");
     }
     try {
-      let persistedDashboard = await getProfessionalDashboard({
-        force: !silent,
-      });
+      const persistedDashboard = await getProfessionalDashboard();
       setDashboard((currentDashboard) => {
         const nextDashboard = persistedDashboard || EMPTY_DASHBOARD;
         return {

@@ -6,11 +6,38 @@ export const getPlans = () =>
 
 export const getMySubscription = () => apiRequest(API_ROUTES.mySubscription);
 
+const wait = (milliseconds) =>
+  new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+
+export async function pollSubscriptionUntilActive({
+  intervalMs = 2000,
+  timeoutMs = 15000,
+} = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let subscription = await getMySubscription();
+
+  while (
+    String(subscription?.status || "").toUpperCase() !== "ACTIVE" &&
+    Date.now() < deadline
+  ) {
+    await wait(Math.min(intervalMs, Math.max(0, deadline - Date.now())));
+    subscription = await getMySubscription();
+  }
+
+  return {
+    active: String(subscription?.status || "").toUpperCase() === "ACTIVE",
+    subscription,
+  };
+}
+
 export const createSubscriptionCheckout = (checkoutData) =>
   apiRequest(API_ROUTES.subscriptionCheckout, {
     method: "POST",
     body: checkoutData,
   });
+
+export const reactivateSubscription = () =>
+  apiRequest(API_ROUTES.subscriptionReactivate, { method: "POST" });
 
 export const regularizeSubscription = (paymentData) =>
   apiRequest(API_ROUTES.subscriptionRegularize, {

@@ -34,6 +34,7 @@ export const API_ROUTES = Object.freeze({
   plans: "/api/plans",
   mySubscription: "/api/subscriptions/me",
   subscriptionCheckout: "/api/subscriptions/checkout",
+  subscriptionReactivate: "/api/subscriptions/reactivate",
   subscriptionRegularize: "/api/subscriptions/regularize",
   subscriptionPixQrCode: "/api/subscriptions/pix-qr-code",
   subscriptionPlan: "/api/subscriptions/plan",

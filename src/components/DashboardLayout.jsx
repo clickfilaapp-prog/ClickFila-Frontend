@@ -214,7 +214,13 @@ export default function DashboardLayout({
   useEffect(() => {
     let active = true;
     if (sessionRole !== "PROFESSIONAL") return undefined;
-    if (location.pathname === "/billing" || location.pathname === "/pricing")
+    // These pages own their data loading. In particular, ProfessionalDashboard
+    // must be the single owner of /api/dashboard/professional on initial load.
+    if (
+      location.pathname === "/professionalDashboard" ||
+      location.pathname.startsWith("/billing") ||
+      location.pathname === "/pricing"
+    )
       return undefined;
     getProfessionalDashboard()
       .then((dashboard) => {
@@ -252,6 +258,10 @@ export default function DashboardLayout({
       window.location.assign("/professionalDashboard");
     } catch (error) {
       if (error.status === 409 && error.code === "ALREADY_IN_TEAM") {
+        if (location.pathname.startsWith("/billing")) {
+          window.location.assign("/professionalDashboard");
+          return;
+        }
         try {
           const dashboard = await getProfessionalDashboard({ force: true });
           setBlockedInvite({ invite, role: dashboard?.loggedMemberRole });

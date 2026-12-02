@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRightLeft,
@@ -15,6 +15,7 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import DashboardLayout from "../components/DashboardLayout";
 import CreditCardUpdateModal from "../components/billing/CreditCardUpdateModal";
+import PaymentStatusCheck from "../components/billing/PaymentStatusCheck";
 import PixPaymentModal from "../components/billing/PixPaymentModal";
 import ConfirmationModal from "../components/professionalDashboard/ConfirmationModal";
 import {
@@ -162,6 +163,8 @@ export default function Billing() {
   const [cancelingSubscription, setCancelingSubscription] = useState(false);
   const [reactivatingSubscription, setReactivatingSubscription] =
     useState(false);
+  const [confirmReactivate, setConfirmReactivate] = useState(false);
+  const [paymentWait, setPaymentWait] = useState(null);
   const [updatingCard, setUpdatingCard] = useState(false);
   const [updatingRejectedCard, setUpdatingRejectedCard] = useState(false);
   const [regularizingSubscription, setRegularizingSubscription] =
@@ -566,19 +569,25 @@ export default function Billing() {
     setSuccessMessage("");
     try {
       await reactivateSubscription();
+      setConfirmReactivate(false);
       const updatedSubscription = await getMySubscription();
       setSubscription(updatedSubscription);
       setShowPlans(false);
       clearProfessionalDashboardCache();
       setSuccessMessage("Assinatura reativada com sucesso!");
     } catch (requestError) {
-      if (
+      setConfirmReactivate(false);
+      if (requestError.status === 503 && requestError.code === "GATEWAY_UNAVAILABLE") {
+        setSuccessMessage("Instabilidade ao consultar o gateway de pagamento. Tente novamente em alguns segundos.");
+      } else if (
         requestError.status === 400 &&
-        requestError.code === "SUBSCRIPTION_EXPIRED"
+        ["SUBSCRIPTION_EXPIRED", "INVALID_STATUS"].includes(requestError.code)
       ) {
         try {
           const updatedSubscription = await getMySubscription();
           setSubscription(updatedSubscription);
+          clearProfessionalDashboardCache();
+          if (requestError.code === "SUBSCRIPTION_EXPIRED" && !showPlans) await togglePlans();
         } catch (refreshError) {
           setError(refreshError.message);
         }
@@ -608,25 +617,55 @@ export default function Billing() {
     }
   }
 
+  const finishRegularization = useCallback((updated, message = "Pagamento confirmado! Sua assinatura foi reativada.") => {
+    setSubscription(updated);
+    setPaymentWait(null);
+    clearProfessionalDashboardCache();
+    setSuccessMessage(message);
+  }, []);
+
+  async function submitRegularization(payload) {
+    let response;
+    try {
+      response = await regularizeSubscription(payload);
+    } catch (error) {
+      if (error.status === 409 && error.code === "PAYMENT_ALREADY_PROCESSING") {
+        setPaymentWait({ message: "Já existe um pagamento em análise para sua assinatura. Aguarde alguns instantes para evitar cobrança duplicada." });
+        return;
+      }
+      if (error.status === 400 && error.code === "INVALID_STATE") {
+        const updated = await getMySubscription();
+        if (updated?.status === "ACTIVE") {
+          finishRegularization(updated, "Sua assinatura já está ativa!");
+          return;
+        }
+        throw new Error(error.data?.message || error.message);
+      }
+      if (error.status === 503 && error.code === "GATEWAY_UNAVAILABLE") {
+        error.message = "Instabilidade ao consultar o gateway de pagamento. Nenhuma cobrança foi realizada. Tente novamente em alguns segundos.";
+      }
+      throw error;
+    }
+
+    if (response && payload.paymentMethod === "PIX") {
+      setPaymentWait({ pix: response });
+      return;
+    }
+    const updated = await getMySubscription().catch(() => null);
+    if (updated?.status === "ACTIVE") finishRegularization(updated);
+    else setPaymentWait({ message: "Pagamento em análise pela operadora." });
+  }
+
   async function regularizeWithPix() {
     if (loadingPix) return;
     setLoadingPix(true);
     setError("");
     setSuccessMessage("");
     try {
-      const response = await regularizeSubscription({ paymentMethod: "PIX" });
-      const normalizedPix = normalizePixData(response);
-      setPixData(
-        normalizedPix ||
-          response || { pixQrCodeBase64: null, pixCopiaECola: null },
-      );
-      setSuccessMessage(
-        normalizedPix
-          ? "Pagamento gerado! Escaneie o QR Code ou copie a chave para pagar."
-          : "Solicitação enviada. Estamos gerando seu QR Code PIX.",
-      );
-    } catch (requestError) {
-      setError(requestError.message);
+      await submitRegularization({ paymentMethod: "PIX" });
+    } catch (error) {
+      if (error.code === "GATEWAY_UNAVAILABLE") setSuccessMessage(error.message);
+      else setError(error.message);
     } finally {
       setLoadingPix(false);
     }
@@ -654,6 +693,24 @@ export default function Billing() {
       <main className="billing-main">
         {pixData && (
           <PixPaymentModal pixData={pixData} onClose={() => setPixData(null)} />
+        )}
+        {paymentWait?.pix && (
+          <PixPaymentModal pixData={paymentWait.pix} onClose={() => setPaymentWait(null)}>
+            <PaymentStatusCheck onActive={finishRegularization} />
+          </PixPaymentModal>
+        )}
+        {confirmReactivate && (
+          <ConfirmationModal
+            confirmation={{
+              title: "Confirmar reativação da assinatura?",
+              message: "Sua assinatura no plano " + planName + " será reativada sem cobrança hoje. A próxima renovação automática ocorrerá em " + formatDate(subscription?.currentPeriodEnd) + ".",
+              backLabel: "Cancelar",
+              confirmLabel: reactivatingSubscription ? "Reativando..." : "Confirmar reativação",
+            }}
+            loading={reactivatingSubscription}
+            onBack={() => setConfirmReactivate(false)}
+            onConfirm={handleSubscriptionReactivation}
+          />
         )}
         {confirmDeactivate && (
           <ConfirmationModal
@@ -755,28 +812,14 @@ export default function Billing() {
             title="Regularizar assinatura"
             description={`Como deseja pagar o valor pendente de ${money.format(planPrice)}?`}
             regularization
-            onSubmitPayment={regularizeSubscription}
+            onSubmitPayment={submitRegularization}
             onClose={() => {
               setRegularizingSubscription(false);
               setRegularizationInitialMethod(null);
             }}
-            onSuccess={(selectedPaymentMethod, response) => {
+            onSuccess={() => {
               setRegularizingSubscription(false);
               setRegularizationInitialMethod(null);
-              if (selectedPaymentMethod === "PIX") {
-                const normalizedPix = normalizePixData(response);
-                setPixData(
-                  normalizedPix ||
-                    response || { pixQrCodeBase64: null, pixCopiaECola: null },
-                );
-                setSuccessMessage(
-                  normalizedPix
-                    ? "Pagamento gerado! Escaneie o QR Code ou copie a chave para pagar."
-                    : "Solicitação enviada. Estamos gerando seu QR Code PIX.",
-                );
-              } else {
-                confirmCardPayment();
-              }
             }}
             onInvalidSubscription={() => {
               setRegularizingSubscription(false);
@@ -1075,7 +1118,13 @@ export default function Billing() {
                 )}
               </div>
 
-              {status === "PAST_DUE" && (
+              {paymentWait?.message && (
+                <div className="pending-subscription-actions">
+                  <p role="status">{paymentWait.message}</p>
+                  <PaymentStatusCheck onActive={finishRegularization} />
+                </div>
+              )}
+              {!paymentWait && status === "PAST_DUE" && (
                 <>
                   {paymentMethod === "PIX" ? (
                     <button
@@ -1087,7 +1136,7 @@ export default function Billing() {
                       {loadingPix ? (
                         <>
                           <LoaderCircle className="billing-spinner" size={17} />{" "}
-                          Gerando PIX...
+                          Processando pagamento...
                         </>
                       ) : (
                         <>
@@ -1113,6 +1162,7 @@ export default function Billing() {
                     <button
                       className="change-plan-button"
                       type="button"
+                      disabled={loadingPix}
                       onClick={() => {
                         setError("");
                         setSuccessMessage("");
@@ -1134,7 +1184,7 @@ export default function Billing() {
                   </div>
                 </>
               )}
-              {status === "SUSPENDED" && (
+              {!paymentWait && status === "SUSPENDED" && (
                 <>
                   {paymentMethod === "PIX" ? (
                     <button
@@ -1146,7 +1196,7 @@ export default function Billing() {
                       {loadingPix ? (
                         <>
                           <LoaderCircle className="billing-spinner" size={17} />{" "}
-                          Gerando PIX...
+                          Processando pagamento...
                         </>
                       ) : (
                         <>
@@ -1172,6 +1222,7 @@ export default function Billing() {
                     <button
                       className="change-plan-button"
                       type="button"
+                      disabled={loadingPix}
                       onClick={() => {
                         setError("");
                         setSuccessMessage("");
@@ -1264,7 +1315,7 @@ export default function Billing() {
                     className="billing-primary trial-subscribe-button"
                     type="button"
                     disabled={reactivatingSubscription}
-                    onClick={handleSubscriptionReactivation}
+                    onClick={() => setConfirmReactivate(true)}
                   >
                     {reactivatingSubscription ? (
                       <>

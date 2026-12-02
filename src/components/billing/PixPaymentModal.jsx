@@ -14,7 +14,7 @@ function normalizePixData(response) {
     : null;
 }
 
-export default function PixPaymentModal({ pixData, onClose }) {
+export default function PixPaymentModal({ pixData, onClose, children }) {
   const [resolvedPixData, setResolvedPixData] = useState(() =>
     normalizePixData(pixData),
   );
@@ -54,7 +54,7 @@ export default function PixPaymentModal({ pixData, onClose }) {
       timer = window.setTimeout(fetchPix, PIX_RETRY_DELAY);
     }
 
-    timer = window.setTimeout(fetchPix, PIX_RETRY_DELAY);
+    fetchPix();
     return () => {
       active = false;
       window.clearTimeout(timer);
@@ -166,6 +166,7 @@ export default function PixPaymentModal({ pixData, onClose }) {
             buscar o QR Code novamente
           </button>
         ) : null}
+        {children}
       </section>
     </div>
   );

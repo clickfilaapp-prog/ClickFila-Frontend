@@ -206,6 +206,7 @@ export default function CreditCardUpdateModal({
 
   async function submit(event) {
     event.preventDefault();
+    if (submitting) return;
     const validation = paymentMethod === "CREDIT_CARD" ? validate(values) : {};
     setErrors(validation);
     setError("");
@@ -258,6 +259,14 @@ export default function CreditCardUpdateModal({
         : await updateSubscriptionPaymentMethod(paymentPayload);
       onSuccess(effectivePaymentMethod, response);
     } catch (requestError) {
+      if (regularization && requestError.code === "GATEWAY_UNAVAILABLE") {
+        setError(requestError.message);
+        return;
+      }
+      if (regularization && ["INVALID_CARD", "PAYMENT_REJECTED"].includes(requestError.code)) {
+        setError("Cartão recusado ou dados inválidos. Revise os dados ou tente pagar via PIX.");
+        return;
+      }
       setValues((current) => ({ ...current, ccv: "" }));
 
       if (
@@ -500,7 +509,7 @@ export default function CreditCardUpdateModal({
             {submitting ? (
               <>
                 <LoaderCircle className="billing-spinner" size={18} />{" "}
-                {regularization ? "Processando..." : "Atualizando..."}
+                {regularization ? "Processando pagamento..." : "Atualizando..."}
               </>
             ) : paymentMethod === "PIX" ? (
               regularization ? "Gerar PIX" : "Usar PIX"

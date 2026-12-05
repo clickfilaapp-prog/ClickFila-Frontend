@@ -164,6 +164,7 @@ export default function Billing() {
   const [reactivatingSubscription, setReactivatingSubscription] =
     useState(false);
   const [confirmReactivate, setConfirmReactivate] = useState(false);
+  const [reactivationExpired, setReactivationExpired] = useState(false);
   const [paymentWait, setPaymentWait] = useState(null);
   const [updatingCard, setUpdatingCard] = useState(false);
   const [updatingRejectedCard, setUpdatingRejectedCard] = useState(false);
@@ -287,12 +288,12 @@ export default function Billing() {
     subscription?.currentPeriodEnd || "",
   ).slice(0, 10);
   const hasValidCanceledDays = Boolean(
-    canceledSubscription &&
+    canceledSubscription && !reactivationExpired &&
       /^\d{4}-\d{2}-\d{2}$/.test(currentPeriodEndDate) &&
       currentPeriodEndDate >= todayInSaoPaulo(),
   );
   const canceledSubscriptionExpired =
-    canceledSubscription && !hasValidCanceledDays;
+    reactivationExpired || (canceledSubscription && !hasValidCanceledDays);
   const displayedStatus = canceledSubscription ? "CANCELED" : status;
   const savedCreditCard = subscription?.creditCard || null;
   const paymentMethod = String(
@@ -570,11 +571,15 @@ export default function Billing() {
     try {
       await reactivateSubscription();
       setConfirmReactivate(false);
-      const updatedSubscription = await getMySubscription();
-      setSubscription(updatedSubscription);
       setShowPlans(false);
       clearProfessionalDashboardCache();
       setSuccessMessage("Assinatura reativada com sucesso!");
+      setSubscription(current => ({ ...current, status: "ACTIVE", cancelAtPeriodEnd: false }));
+      try {
+        setSubscription(await getMySubscription());
+      } catch {
+        setError("A reativação foi concluída. Recarregue a página para atualizar os dados da assinatura.");
+      }
     } catch (requestError) {
       setConfirmReactivate(false);
       if (requestError.status === 503 && requestError.code === "GATEWAY_UNAVAILABLE") {
@@ -583,13 +588,18 @@ export default function Billing() {
         requestError.status === 400 &&
         ["SUBSCRIPTION_EXPIRED", "INVALID_STATUS"].includes(requestError.code)
       ) {
+        const expired = requestError.code === "SUBSCRIPTION_EXPIRED";
+        setReactivationExpired(expired);
         try {
           const updatedSubscription = await getMySubscription();
           setSubscription(updatedSubscription);
           clearProfessionalDashboardCache();
-          if (requestError.code === "SUBSCRIPTION_EXPIRED" && !showPlans) await togglePlans();
+          if (updatedSubscription?.status === "ACTIVE" && !updatedSubscription.cancelAtPeriodEnd) {
+            setReactivationExpired(false);
+          }
         } catch (refreshError) {
-          setError(refreshError.message);
+          if (expired && refreshError.status === 404) setSubscription(null);
+          else setError(refreshError.message);
         }
       } else {
         setError(requestError.message);
@@ -703,7 +713,7 @@ export default function Billing() {
           <ConfirmationModal
             confirmation={{
               title: "Confirmar reativação da assinatura?",
-              message: "Sua assinatura no plano " + planName + " será reativada sem cobrança hoje. A próxima renovação automática ocorrerá em " + formatDate(subscription?.currentPeriodEnd) + ".",
+              message: `Sua assinatura no plano ${planName} será reativada sem cobrança hoje. A próxima renovação automática ocorrerá em ${formatDate(periodEnd)}.`,
               backLabel: "Cancelar",
               confirmLabel: reactivatingSubscription ? "Reativando..." : "Confirmar reativação",
             }}
@@ -974,7 +984,7 @@ export default function Billing() {
             <p className="billing-loading">Carregando assinatura...</p>
           ) : (
             <>
-              {statusAlert && (
+              {statusAlert && !paymentWait && (
                 <div
                   className={`subscription-state-alert ${statusAlert.className}`}
                   role="alert"
@@ -1124,67 +1134,7 @@ export default function Billing() {
                   <PaymentStatusCheck onActive={finishRegularization} />
                 </div>
               )}
-              {!paymentWait && status === "PAST_DUE" && (
-                <>
-                  {paymentMethod === "PIX" ? (
-                    <button
-                      className="billing-primary billing-resolve-button"
-                      type="button"
-                      disabled={loadingPix}
-                      onClick={regularizeWithPix}
-                    >
-                      {loadingPix ? (
-                        <>
-                          <LoaderCircle className="billing-spinner" size={17} />{" "}
-                          Processando pagamento...
-                        </>
-                      ) : (
-                        <>
-                          <QrCode size={17} /> Pagar Fatura PIX
-                        </>
-                      )}
-                    </button>
-                  ) : (
-                    <button
-                      className="billing-primary billing-resolve-button"
-                      type="button"
-                      onClick={() => {
-                        setError("");
-                        setSuccessMessage("");
-                        setRegularizationInitialMethod("CREDIT_CARD");
-                        setRegularizingSubscription(true);
-                      }}
-                    >
-                      <CreditCard size={17} /> Atualizar Cartão de Crédito
-                    </button>
-                  )}
-                  <div className="pending-subscription-actions">
-                    <button
-                      className="change-plan-button"
-                      type="button"
-                      disabled={loadingPix}
-                      onClick={() => {
-                        setError("");
-                        setSuccessMessage("");
-                        setRegularizationInitialMethod(paymentMethod);
-                        setRegularizingSubscription(true);
-                      }}
-                    >
-                      <CreditCard size={17} /> Alterar forma de pagamento
-                    </button>
-                    {businessId && (
-                      <button
-                        className="cancel-subscription-link"
-                        type="button"
-                        onClick={() => setConfirmCancel(true)}
-                      >
-                        Cancelar assinatura
-                      </button>
-                    )}
-                  </div>
-                </>
-              )}
-              {!paymentWait && status === "SUSPENDED" && (
+              {!paymentWait && ["PAST_DUE", "SUSPENDED"].includes(status) && (
                 <>
                   {paymentMethod === "PIX" ? (
                     <button
@@ -1309,7 +1259,7 @@ export default function Billing() {
                   <p>
                     Sua assinatura será reativada no plano atual sem cobrança
                     hoje. A próxima renovação ocorrerá em{" "}
-                    {formatDate(subscription?.currentPeriodEnd)}.
+                    {formatDate(periodEnd)}.
                   </p>
                   <button
                     className="billing-primary trial-subscribe-button"

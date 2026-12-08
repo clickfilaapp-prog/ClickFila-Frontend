@@ -7689,6 +7689,18 @@ main > *,
   background: #fef3c7;
   color: #92400e;
 }
+.billing-payment-review {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+}
+.billing-payment-review p {
+  margin: 0;
+  line-height: 1.5;
+}
+.billing-payment-review [role="status"]:not(:first-child) {
+  margin-top: 10px;
+}
 .pending-subscription-actions {
   display: flex;
   align-items: stretch;

@@ -232,7 +232,7 @@ async function executeApiRequest(path, options) {
     const error = new Error(getErrorMessage(data, status));
     error.status = status;
     error.data = data;
-    error.code = data?.code ?? data?.errorCode ?? data?.error;
+    error.code = data?.errorCode;
 
     throw error;
   }
@@ -253,7 +253,7 @@ function getErrorMessage(data, status) {
   if (typeof data === "string" && data.trim()) return data.trim();
 
   if (typeof data === "object") {
-    const errorCode = data.errorCode ?? data.code ?? data.error;
+    const errorCode = data.errorCode;
     if (errorCode && ErrorDictionary[errorCode]) {
       return ErrorDictionary[errorCode];
     }

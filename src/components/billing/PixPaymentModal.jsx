@@ -96,7 +96,9 @@ export default function PixPaymentModal({ pixData, onClose, children }) {
   }
 
   return (
-    <div className="checkout-modal-backdrop" role="presentation">
+    <div className="checkout-modal-backdrop" role="presentation" onClick={(event) => {
+      if (event.target === event.currentTarget) onClose();
+    }}>
       <section
         className="checkout-modal pix-payment-modal pix-payment"
         role="dialog"

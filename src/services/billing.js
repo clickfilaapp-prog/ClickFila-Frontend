@@ -36,9 +36,19 @@ export const createSubscriptionCheckout = (checkoutData) =>
     body: checkoutData,
   });
 
-export const reactivateSubscription = () =>
-  apiRequest(API_ROUTES.subscriptionReactivate, { method: "POST" });
+export const reactivateSubscription = (paymentData) =>
+  apiRequest(API_ROUTES.subscriptionReactivate, { method: "POST", body: paymentData });
 
+/**
+ * @typedef {Object} CheckoutResponseDTO
+ * @property {string|null} gatewaySubscriptionId
+ * @property {string|null} gatewayInvoiceId
+ * @property {string|null} pixQrCodeBase64
+ * @property {string|null} pixCopiaECola
+ * @property {boolean} [alreadyPaid]
+ */
+
+/** @returns {Promise<CheckoutResponseDTO|void>} */
 export const regularizeSubscription = (paymentData) =>
   apiRequest(API_ROUTES.subscriptionRegularize, {
     method: "POST",

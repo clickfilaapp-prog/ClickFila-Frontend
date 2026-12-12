@@ -7649,7 +7649,8 @@ main > *,
   background: #fffbeb;
   color: #92400e;
 }
-.subscription-state-alert.trial {
+.subscription-state-alert.trial,
+.subscription-state-alert.payment-review {
   border-color: #bfdbfe;
   background: #eff6ff;
   color: #1d4ed8;
@@ -7698,8 +7699,10 @@ main > *,
   margin: 0;
   line-height: 1.5;
 }
-.billing-payment-review [role="status"]:not(:first-child) {
+.billing-payment-review .payment-check-feedback {
   margin-top: 10px;
+  color: #64748b;
+  font-size: 0.875rem;
 }
 .pending-subscription-actions {
   display: flex;

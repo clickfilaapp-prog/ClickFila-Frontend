@@ -1050,50 +1050,46 @@ export default function ProfessionalDashboard() {
             {successMessage}
           </div>
         )}
-        {isGracePeriod && (
+        {isBusinessOwner && (isGracePeriod || subscriptionStatus === "PAST_DUE") && (
           <div className="subscription-banner past-due" role="alert">
             <span>
-              ⚠️ Sua fatura venceu dia {formattedPeriodEnd}. Regularize o
+              ⚠️ Sua fatura {hasValidPeriodEnd ? `venceu dia ${formattedPeriodEnd}` : "está pendente"}. Regularize o
               pagamento para evitar o bloqueio do sistema.
             </span>
-            {isBusinessOwner && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/billing", {
-                    state: {
-                      businessRole: dashboard?.loggedMemberRole,
-                      businessId: dashboard?.businessId,
-                    },
-                  })
-                }
-              >
-                Pagar agora
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                navigate("/billing", {
+                  state: {
+                    businessRole: dashboard?.loggedMemberRole,
+                    businessId: dashboard?.businessId,
+                  },
+                })
+              }
+            >
+              Pagar agora
+            </button>
           </div>
         )}
-        {isCanceledWithAccess && (
+        {isBusinessOwner && isCanceledWithAccess && (
           <div className="subscription-banner canceled-access" role="status">
             <span>
               ℹ️ Sua assinatura está cancelada, mas você ainda tem acesso
               garantido até o dia {formattedPeriodEnd}.
             </span>
-            {isBusinessOwner && (
-              <button
-                type="button"
-                onClick={() =>
-                  navigate("/billing", {
-                    state: {
-                      businessRole: dashboard?.loggedMemberRole,
-                      businessId: dashboard?.businessId,
-                    },
-                  })
-                }
-              >
-                Reativar assinatura
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() =>
+                navigate("/billing", {
+                  state: {
+                    businessRole: dashboard?.loggedMemberRole,
+                    businessId: dashboard?.businessId,
+                  },
+                })
+              }
+            >
+              Reativar assinatura
+            </button>
           </div>
         )}
         {subscriptionLocked && (
@@ -1101,52 +1097,37 @@ export default function ProfessionalDashboard() {
             <AlertTriangle size={42} />
             <span className="step">ACESSO BLOQUEADO</span>
             <h2>
-              {subscriptionStatus === "CANCELED"
+              {!isBusinessOwner ? "Acesso temporariamente indisponível" : subscriptionStatus === "CANCELED"
                 ? "Assinatura cancelada"
                 : subscriptionStatus === "PENDING"
                   ? "Aguardando pagamento"
                   : "Sistema suspenso"}
             </h2>
             <p>
-              {subscriptionStatus === "CANCELED"
+              {!isBusinessOwner ? "A assinatura deste estabelecimento está inativa. Entre em contato com o administrador ou proprietário para regularizar o acesso." : subscriptionStatus === "CANCELED"
                 ? "❌ Sua assinatura foi cancelada. Para voltar a usar o sistema, escolha um novo plano."
                 : subscriptionStatus === "PENDING"
                   ? "⏳ Aguardando a confirmação do pagamento para liberar seu acesso."
                   : "🔒 Sistema suspenso por falta de pagamento. Efetue o " +
                     "pagamento da fatura pendente para reativar seu acesso."}
             </p>
-            {isBusinessOwner &&
-              (subscriptionStatus === "PENDING" ? (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate("/billing", {
-                      state: {
-                        businessRole: dashboard?.loggedMemberRole,
-                        businessId: dashboard?.businessId,
-                      },
-                    })
-                  }
-                >
-                  Regularizar Assinatura
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate("/billing", {
-                      state: {
-                        businessRole: dashboard?.loggedMemberRole,
-                        businessId: dashboard?.businessId,
-                      },
-                    })
-                  }
-                >
-                  {subscriptionStatus === "CANCELED"
-                    ? "Escolher novo plano"
-                    : "Pagar agora"}
-                </button>
-              ))}
+            {isBusinessOwner && (
+              <button
+                type="button"
+                onClick={() =>
+                  navigate("/billing", {
+                    state: {
+                      businessRole: dashboard?.loggedMemberRole,
+                      businessId: dashboard?.businessId,
+                    },
+                  })
+                }
+              >
+                {subscriptionStatus === "CANCELED"
+                  ? "Escolher um novo plano"
+                  : "Regularizar assinatura"}
+              </button>
+            )}
           </section>
         )}
         {dashboard &&

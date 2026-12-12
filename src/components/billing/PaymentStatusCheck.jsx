@@ -17,7 +17,8 @@ export default function PaymentStatusCheck({ onActive }) {
       window.clearTimeout(timer);
       pending = true;
       setChecking(true);
-      if (!manual) attempts += 1;
+      if (manual) setMessage("");
+      else attempts += 1;
       try {
         const subscription = await getMySubscription();
         if (!active) return;
@@ -51,7 +52,7 @@ export default function PaymentStatusCheck({ onActive }) {
       <button className="change-plan-button" type="button" disabled={!verify || checking} onClick={verify}>
         {checking ? "Verificando..." : "Verificar status"}
       </button>
-      {message && <p role="status">{message}</p>}
+      {message && <p className="payment-check-feedback" role="status">{message}</p>}
     </div>
   );
 }

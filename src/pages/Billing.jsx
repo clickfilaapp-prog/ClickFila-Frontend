@@ -5,6 +5,7 @@ import {
   Building2,
   CalendarDays,
   CheckCircle2,
+  Clock,
   CreditCard,
   Info,
   LoaderCircle,
@@ -1161,7 +1162,10 @@ export default function Billing() {
 
               {paymentWait?.message && (
                 <div className="billing-payment-review">
-                  <p role="status">{paymentWait.message}</p>
+                  <p className="subscription-state-alert payment-review" role="status">
+                    <Clock size={19} aria-hidden="true" />
+                    {paymentWait.message}
+                  </p>
                   <PaymentStatusCheck onActive={finishRegularization} />
                 </div>
               )}

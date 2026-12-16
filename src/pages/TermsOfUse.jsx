@@ -29,7 +29,7 @@ export default function TermsOfUse() {
             <div>
               <small>Regras de utilização do sistema</small>
               <h1>Termos de Uso</h1>
-              <p>Última atualização: 2 de novembro de 2026.</p>
+              <p>Última atualização: 16 de dezembro de 2026.</p>
             </div>
           </div>
 
@@ -193,6 +193,15 @@ export default function TermsOfUse() {
               cancelamento serão informados antes da contratação. Nenhuma
               cobrança será realizada sem a confirmação do usuário.
             </p>
+            <h3>Gestão de Assinatura e Acesso da Equipe</h3>
+            <p>
+              A contratação, alteração de plano, gestão de formas de pagamento,
+              regularização e cancelamento são de responsabilidade exclusiva do
+              titular da conta (Owner). Em caso de suspensão por inadimplência
+              ou expiração após cancelamento, o acesso ao painel do estabelecimento
+              será bloqueado para o titular e para todos os membros da equipe
+              (Staff) até a regularização.
+            </p>
             <h3>Atraso, Suspensão e Reativação</h3>
             <p>
               Em caso de atraso no pagamento da assinatura, o acesso às
@@ -210,6 +219,13 @@ export default function TermsOfUse() {
               permaneceu suspenso exclusivamente em razão da sua própria
               inadimplência.
             </p>
+            <h3>Alteração de Plano</h3>
+            <p>
+              Alterações de plano ou periodicidade (como mensal para anual e
+              vice-versa) podem ser solicitadas pelo titular no painel de
+              assinatura e passam a vigorar conforme as condições, valores e
+              datas de cobrança exibidos na confirmação da operação.
+            </p>
             <h3>Cancelamento e Política de Reembolso</h3>
             <p>
               O usuário poderá cancelar sua assinatura a qualquer momento
@@ -220,11 +236,21 @@ export default function TermsOfUse() {
               proporcionais pelos dias não utilizados após o cancelamento.
             </p>
             <p>
-              O período de teste gratuito (Trial) de 30 dias oferecido no
-              cadastro inicial constitui tempo suficiente para avaliação prévia
-              da plataforma, suprindo e englobando o direito de arrependimento
-              previsto na legislação do consumidor, uma vez que a primeira
-              cobrança só ocorre mediante confirmação expressa do usuário.
+              O Click Fila oferece um período de teste gratuito (Trial) de 30 dias
+              para que o estabelecimento avalie integralmente a plataforma antes
+              de contratar um plano pago. Após a contratação confirmada pelo
+              titular, o cancelamento pode ser solicitado a qualquer momento para
+              interromper cobranças futuras, preservando o acesso até o final do
+              ciclo já pago, sem prejuízo dos direitos eventualmente aplicáveis
+              nos termos da legislação vigente.
+            </p>
+            <h3>Exclusão de Conta com Assinatura Ativa</h3>
+            <p>
+              Para solicitar a exclusão da conta do titular (Owner), é necessário
+              encerrar previamente eventuais sessões de fila abertas e concluir
+              atendimentos em andamento. Ao confirmar a exclusão da conta, o
+              estabelecimento é desativado e a assinatura vigente é cancelada
+              automaticamente para interromper novas cobranças recorrentes.
             </p>
           </section>
 

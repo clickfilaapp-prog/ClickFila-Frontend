@@ -29,7 +29,7 @@ export default function PrivacyPolicy() {
             <div>
               <small>Privacidade e proteção de dados</small>
               <h1>Política de Privacidade</h1>
-              <p>Última atualização: 2 de novembro de 2026.</p>
+              <p>Última atualização: 16 de dezembro de 2026.</p>
             </div>
           </div>
 
@@ -43,8 +43,8 @@ export default function PrivacyPolicy() {
           <section>
             <h2>1. A quem esta Política se aplica</h2>
             <p>
-              Esta Política se aplica aos clientes, profissionais da beleza e
-              demais pessoas que acessam o Click Fila, criam uma conta,
+              Esta Política se aplica aos clientes, profissionais, estabelecimentos
+              e demais pessoas que acessam o Click Fila, criam uma conta,
               participam de filas ou utilizam as funcionalidades disponíveis.
             </p>
           </section>
@@ -84,15 +84,20 @@ export default function PrivacyPolicy() {
               <li>
                 <strong>Dados financeiros e de auditoria:</strong> Histórico de
                 pagamentos, mudanças de status da assinatura (ativações,
-                suspensões, cancelamentos), links de faturas e informações do
-                titular do cartão de crédito (nome impresso e CPF/CNPJ do
-                titular). Estes dados são tratados para controle de
+                suspensões, cancelamentos), links de faturas e CPF/CNPJ do
+                estabelecimento contratante. Estes dados são tratados para controle de
                 inadimplência e auditoria fiscal.
+              </li>
+              <li>
+                <strong>Dados de atendimentos presenciais e convites de equipe:</strong>{" "}
+                Nome de clientes sem conta cadastrados manualmente pelo
+                estabelecimento para controle de fila presencial (walk-in) e
+                endereço de e-mail de profissionais convidados a integrar uma equipe.
               </li>
             </ul>
             <p>
-              A senha é utilizada para autenticação e deve ser armazenada pelo
-              serviço de forma criptografada. O Click Fila não solicita CPF,
+              A senha é utilizada para autenticação e é armazenada de forma
+              criptografada (hash). O Click Fila não solicita CPF,
               data de nascimento, endereço ou localização por GPS para o
               funcionamento normal da conta de clientes nas filas. Contudo, para
               estabelecimentos que contratam planos pagos, dados de faturamento
@@ -119,12 +124,13 @@ export default function PrivacyPolicy() {
                 visual no painel e para viabilizar as renovações.
               </li>
               <li>
-                <strong>Endereço de Cobrança (CEP):</strong> O CEP e demais
-                dados de endereço solicitados no momento do cadastro do método
+                <strong>Dados do Titular e Endereço de Cobrança:</strong> O nome
+                impresso no cartão, CPF/CNPJ do titular, CEP e demais dados de
+                endereço solicitados no cadastro do método
                 de pagamento não são salvos na base de dados do Click Fila.
-                Estas informações são repassadas no momento da digitação, via
+                Essas informações são repassadas no momento da digitação, via
                 integração segura (API), diretamente ao gateway de pagamento
-                para validação antifraude.
+                (Asaas) para validação antifraude e processamento da cobrança.
               </li>
             </ul>
           </section>
@@ -227,7 +233,7 @@ export default function PrivacyPolicy() {
             </p>
             <p>
               Seus dados podem ser armazenados e processados em servidores
-              localizados fora do Brasil, especificamente nos Estados Unidos.
+              localizados fora do Brasil, como nos Estados Unidos.
               Essa transferência internacional ocorre somente para viabilizar o
               serviço e com fornecedores sujeitos a padrões rigorosos de
               segurança e proteção de dados, observadas as salvaguardas
@@ -238,7 +244,9 @@ export default function PrivacyPolicy() {
           <section>
             <h2>6. Armazenamento local e notificações</h2>
             <p>
-              O navegador pode armazenar o token e o perfil da sessão,
+              O sistema utiliza cookies estritamente necessários para autenticação
+              e segurança da sessão, além do armazenamento local do navegador
+              para manter o perfil da sessão,
               identificadores temporários da fila e preferências de notificação.
               Esses dados ajudam a manter o acesso e o acompanhamento do
               atendimento. Você pode apagar esses registros nas configurações do
@@ -282,12 +290,19 @@ export default function PrivacyPolicy() {
               pelo artigo 16 da LGPD.
             </p>
             <p>
-              <strong>Atenção:</strong> Mesmo após a solicitação de exclusão da
-              conta, o Click Fila reterá os históricos de faturamento,
-              transações financeiras e logs de assinaturas pelos prazos exigidos
-              pela legislação fiscal e tributária brasileira (geralmente 5
-              anos), bem como para auditoria e prevenção a fraudes, conforme
-              autorizado pelo Art. 16 da LGPD.
+              <strong>Atenção:</strong> Após o prazo de 30 dias, os dados
+              cadastrais e credenciais do usuário (nome, e-mail, telefone,
+              identificadores de login social, tokens de sessão e recuperação,
+              inscrições de notificação, convites pendentes e cartões salvos
+              vinculados ao estabelecimento) são eliminados ou substituídos por
+              identificadores anônimos ("Usuário Excluído" / "Profissional Excluído").
+              Registros de atendimentos em fila permanecem preservados de forma
+              anonimizada para integridade operacional dos estabelecimentos, e
+              os dados de faturamento, histórico de pagamentos, logs de assinatura
+              e CPF/CNPJ vinculados ao estabelecimento são retidos pelos prazos
+              exigidos pela legislação fiscal e tributária brasileira (em regra,
+              5 anos), bem como para auditoria e prevenção a fraudes, conforme
+              autorizado pelo art. 16 da LGPD.
             </p>
           </section>
 
@@ -335,10 +350,11 @@ export default function PrivacyPolicy() {
               versão mais recente será sempre indicada no início da página.
             </p>
             <p>
-              Dúvidas e solicitações sobre privacidade podem ser encaminhadas
-              pelos canais oficiais de atendimento disponibilizados pelo Click
-              Fila. A identificação do responsável e os dados de contato serão
-              informados nesses canais quando necessários ao atendimento.
+              Dúvidas, solicitações de exercício de direitos ou comunicações
+              relacionadas à privacidade e proteção de dados podem ser
+              encaminhadas diretamente ao canal de atendimento do Click Fila
+              pelo e-mail{" "}
+              <a href="mailto:contato@clickfila.com.br">contato@clickfila.com.br</a>.
             </p>
           </section>
 

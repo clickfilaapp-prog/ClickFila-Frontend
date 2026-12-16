@@ -30,7 +30,6 @@ import {
   getMySubscription,
   getPlans,
   getSubscriptionPixQrCode,
-  pollSubscriptionUntilActive,
   reactivateSubscription,
   regularizeSubscription,
   updateSubscriptionPaymentMethod,
@@ -550,6 +549,7 @@ export default function Billing() {
     setError("");
     try {
       await cancelSubscription(businessId);
+      setPaymentWait(null);
       setConfirmCancel(false);
       setShowPlans(false);
       setSubscription(await getMySubscription());
@@ -691,9 +691,7 @@ export default function Billing() {
       setPaymentWait({ pix: response });
       return;
     }
-    const updated = await getMySubscription().catch(() => null);
-    if (updated?.status === "ACTIVE") finishRegularization(updated);
-    else setPaymentWait({ message: "Pagamento em análise pela operadora." });
+    setPaymentWait({ message: "Pagamento em análise pela operadora." });
   }
 
   async function regularizeWithPix() {
@@ -711,30 +709,13 @@ export default function Billing() {
     }
   }
 
-  async function confirmCardPayment() {
-    setSuccessMessage("Processando pagamento no cartão...");
-    try {
-      const result = await pollSubscriptionUntilActive();
-      if (result.subscription) setSubscription(result.subscription);
-      clearProfessionalDashboardCache();
-      setSuccessMessage(
-        result.active
-          ? "Pagamento confirmado! Acesso liberado."
-          : "Pagamento em processamento. A confirmação pode levar alguns instantes.",
-      );
-    } catch (requestError) {
-      setError(requestError.message);
-      setSuccessMessage("");
-    }
-  }
-
   return (
     <DashboardLayout tutorialReady={false}>
       <main className="billing-main">
         {pixData && (
           <PixPaymentModal pixData={pixData} onClose={closePixModal} />
         )}
-        {paymentWait?.pix && (
+        {paymentWait?.pix && status !== "ACTIVE" && (
           <PixPaymentModal pixData={paymentWait.pix} onClose={closePixModal}>
             <PaymentStatusCheck onActive={finishRegularization} />
           </PixPaymentModal>
@@ -804,6 +785,7 @@ export default function Billing() {
               setUpdatingRejectedCard(false);
             }}
             onSuccess={(updatedPaymentMethod, response) => {
+              setPaymentWait(null);
               setUpdatingCard(false);
               setUpdatingRejectedCard(false);
               if (
@@ -816,7 +798,12 @@ export default function Billing() {
                 setSuccessMessage("Forma de pagamento alterada para PIX!");
                 getMySubscription().then(setSubscription).catch(() => {});
               } else if (status === "PENDING") {
-                confirmCardPayment();
+                clearProfessionalDashboardCache();
+                setPaymentWait({
+                  message: "Pagamento em análise pela operadora.",
+                  attempt: Date.now(),
+                  successMessage: "Pagamento confirmado! Acesso liberado.",
+                });
               } else {
                 setSuccessMessage("Cartão atualizado com sucesso!");
                 getMySubscription().then(setSubscription).catch(() => {});
@@ -1160,13 +1147,17 @@ export default function Billing() {
                 )}
               </div>
 
-              {paymentWait?.message && (
+              {paymentWait?.message && status !== "ACTIVE" && (
                 <div className="billing-payment-review">
                   <p className="subscription-state-alert payment-review" role="status">
                     <Clock size={19} aria-hidden="true" />
                     {paymentWait.message}
                   </p>
-                  <PaymentStatusCheck onActive={finishRegularization} />
+                  <PaymentStatusCheck
+                    key={paymentWait.attempt}
+                    onActive={finishRegularization}
+                    successMessage={paymentWait.successMessage}
+                  />
                 </div>
               )}
               {!paymentWait && ["PAST_DUE", "SUSPENDED"].includes(status) && (

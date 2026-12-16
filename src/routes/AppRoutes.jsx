@@ -137,7 +137,7 @@ export default function AppRoutes() {
         path="/billing"
         element={
           <RoleRoute role="PROFESSIONAL">
-            <Billing />
+            <Billing key="billing" />
           </RoleRoute>
         }
       />

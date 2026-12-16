@@ -4,7 +4,8 @@ import { apiRequest } from "./api";
 export const getPlans = () =>
   apiRequest(API_ROUTES.plans, { method: "GET", skipAuth: true });
 
-export const getMySubscription = () => apiRequest(API_ROUTES.mySubscription);
+export const getMySubscription = (signal) =>
+  apiRequest(API_ROUTES.mySubscription, { signal });
 
 const wait = (milliseconds) =>
   new Promise((resolve) => window.setTimeout(resolve, milliseconds));

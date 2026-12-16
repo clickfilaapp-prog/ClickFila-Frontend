@@ -1,12 +1,16 @@
 ﻿import React, { useEffect, useState } from "react";
 import { getMySubscription } from "../../services/billing";
 
-export default function PaymentStatusCheck({ onActive }) {
+const MAX_ATTEMPTS = 13;
+const INTERVAL_MS = 4000;
+
+export default function PaymentStatusCheck({ onActive, successMessage }) {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
   const [verify, setVerify] = useState(null);
 
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     let pending = false;
     let attempts = 0;
@@ -20,11 +24,11 @@ export default function PaymentStatusCheck({ onActive }) {
       if (manual) setMessage("");
       else attempts += 1;
       try {
-        const subscription = await getMySubscription();
+        const subscription = await getMySubscription(controller.signal);
         if (!active) return;
-        if (subscription?.status === "ACTIVE") {
+        if (subscription?.status?.toUpperCase() === "ACTIVE") {
           active = false;
-          onActive(subscription);
+          onActive(subscription, successMessage);
           return;
         }
         if (manual) setMessage("Pagamento ainda em confirmação, aguarde alguns instantes.");
@@ -34,18 +38,21 @@ export default function PaymentStatusCheck({ onActive }) {
         pending = false;
         if (active) {
           setChecking(false);
-          if (attempts < 30) timer = window.setTimeout(() => check(false), 3000);
+          if (attempts < MAX_ATTEMPTS) {
+            timer = window.setTimeout(() => check(false), INTERVAL_MS);
+          }
         }
       }
     }
 
     setVerify(() => () => check(true));
-    timer = window.setTimeout(() => check(false), 3000);
+    timer = window.setTimeout(() => check(false), 0);
     return () => {
       active = false;
       window.clearTimeout(timer);
+      controller.abort();
     };
-  }, [onActive]);
+  }, [onActive, successMessage]);
 
   return (
     <div>

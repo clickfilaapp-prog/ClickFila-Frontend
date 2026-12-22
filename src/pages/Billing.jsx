@@ -244,11 +244,12 @@ export default function Billing() {
   }, [successMessage]);
 
   const status = String(subscription?.status || "").toUpperCase();
+  const expiredTrial = status === "SUSPENDED" && subscription?.plan === null;
   const businessId = business?.id;
   const currentPlan = plans.find((plan) =>
     matchesCurrentPlan(plan, subscription),
   );
-  const planName = firstValue(
+  const planName = expiredTrial ? "Sem plano" : firstValue(
     subscription?.planName,
     subscription?.plan?.name,
     currentPlan?.name,
@@ -297,7 +298,8 @@ export default function Billing() {
     reactivationExpired || (canceledSubscription && !hasValidCanceledDays);
   const displayedStatus = canceledSubscription ? "CANCELED" : status;
   const savedCreditCard = subscription?.creditCard || null;
-  const paymentMethod = String(
+  const activeMethod = String(subscription?.activePaymentMethod || "").trim().toUpperCase();
+  const paymentMethod = status === "SUSPENDED" ? activeMethod : String(
     firstValue(
       subscription?.activePaymentMethod,
       subscription?.paymentMethod,
@@ -316,6 +318,12 @@ export default function Billing() {
         }
       : null;
   const hasPendingPayment = subscription?.hasPendingPayment === true;
+  const openPix = hasPendingPayment && activeMethod === "PIX";
+  const pendingWithoutCharge = status === "PENDING" && subscription?.hasPendingPayment === false;
+  const canChangePayment = hasPendingPayment || Boolean(subscription?.gatewaySubscriptionId?.trim());
+  const cardFailure = paymentMethod === "CREDIT_CARD" &&
+    (status !== "SUSPENDED" || hasPendingPayment);
+  const showPlanSelection = canceledSubscriptionExpired || expiredTrial;
   const trialDays = daysUntil(periodEnd);
   const pendingDays = billingDaysUntil(subscription?.currentPeriodEnd);
   const pendingPeriodEnd = subscription?.currentPeriodEnd;
@@ -327,13 +335,24 @@ export default function Billing() {
         pendingDays !== null &&
         pendingDays < 0));
   const statusAlert = (() => {
+    if (expiredTrial)
+      return {
+        className: "suspended",
+        message: "Seu período de teste terminou. Escolha um plano abaixo para reativar o sistema.",
+      };
+    if (pendingWithoutCharge)
+      return {
+        className: "pending-payment overdue",
+        message: "A cobrança anterior não está mais disponível. Gere um novo pagamento para concluir sua assinatura.",
+      };
     if (status === "SUSPENDED")
       return {
         className: "suspended",
-        message:
-          paymentMethod === "PIX"
-            ? "Seu acesso está suspenso por falta de pagamento. Regularize agora via PIX para reativar o seu sistema imediatamente."
-            : "Seu acesso está suspenso. Todas as tentativas de cobrança no cartão falharam. Atualize sua forma de pagamento para reativar o sistema.",
+        message: openPix
+          ? "Seu acesso está suspenso por falta de pagamento. Regularize via PIX para reativar o sistema."
+          : cardFailure
+            ? "Seu acesso está suspenso por falha na cobrança do cartão. Atualize seu cartão para reativar o sistema."
+            : "Seu acesso está suspenso por falta de pagamento. Regularize sua assinatura para reativar o sistema.",
       };
     if (status === "PAST_DUE")
       return {
@@ -413,9 +432,9 @@ export default function Billing() {
         businessId: location.state?.businessId,
       },
     });
-    if (billingAction === "view-pix" && paymentMethod === "PIX")
+    if (billingAction === "view-pix" && openPix)
       showPendingPix();
-    if (billingAction === "payment-method") setUpdatingCard(true);
+    if (billingAction === "payment-method" && canChangePayment) setUpdatingCard(true);
   }, [
     loading,
     location.pathname,
@@ -423,7 +442,8 @@ export default function Billing() {
     location.state?.businessId,
     location.state?.businessRole,
     navigate,
-    paymentMethod,
+    openPix,
+    canChangePayment,
     status,
   ]);
 
@@ -461,7 +481,7 @@ export default function Billing() {
   }
 
   useEffect(() => {
-    if (!canceledSubscriptionExpired) return undefined;
+    if (!showPlanSelection) return undefined;
     setShowPlans(true);
     if (plansLoaded) return undefined;
 
@@ -484,7 +504,7 @@ export default function Billing() {
     return () => {
       active = false;
     };
-  }, [canceledSubscriptionExpired, plansLoaded]);
+  }, [showPlanSelection, plansLoaded]);
 
   async function saveBusinessName(event) {
     event.preventDefault();
@@ -1061,7 +1081,7 @@ export default function Billing() {
                 <div className="current-plan-data">
                   <span>Plano atual</span>
                   <strong>{planName}</strong>
-                  {planPrice > 0 && (
+                  {!expiredTrial && planPrice > 0 && (
                     <b>
                       {money.format(planPrice)}{" "}
                       <small>
@@ -1070,7 +1090,7 @@ export default function Billing() {
                     </b>
                   )}
                 </div>
-                {creditCard && (
+                {!expiredTrial && creditCard && (
                   <div className="saved-card">
                     <CreditCard size={22} />
                     <div>
@@ -1081,7 +1101,7 @@ export default function Billing() {
                     </div>
                   </div>
                 )}
-                {!creditCard && status !== "TRIAL" && (
+                {!expiredTrial && !creditCard && status !== "TRIAL" && (
                   <div className="saved-card empty">
                     <CreditCard size={22} />
                     <div>
@@ -1135,13 +1155,13 @@ export default function Billing() {
                     </div>
                   </div>
                 )}
-                {status === "SUSPENDED" && pendingPeriodEnd && (
+                {status === "SUSPENDED" && (expiredTrial || pendingPeriodEnd) && (
                   <div className="next-charge overdue-charge">
                     <CalendarDays size={21} />
                     <div>
-                      <span>Vencimento da cobrança</span>
-                      <strong>{formatDate(pendingPeriodEnd)}</strong>
-                      <small>Fatura vencida</small>
+                      <span>{expiredTrial ? "Fim do período de teste" : "Vencimento da cobrança"}</span>
+                      <strong>{formatDate(pendingPeriodEnd || periodEnd)}</strong>
+                      <small>{expiredTrial ? "Teste encerrado" : "Fatura vencida"}</small>
                     </div>
                   </div>
                 )}
@@ -1160,14 +1180,14 @@ export default function Billing() {
                   />
                 </div>
               )}
-              {!paymentWait && ["PAST_DUE", "SUSPENDED"].includes(status) && (
+              {!paymentWait && !expiredTrial && ["PAST_DUE", "SUSPENDED"].includes(status) && (
                 <>
-                  {paymentMethod === "PIX" ? (
+                  {openPix || (status === "PAST_DUE" && paymentMethod === "PIX") ? (
                     <button
                       className="billing-primary billing-resolve-button"
                       type="button"
                       disabled={loadingPix}
-                      onClick={regularizeWithPix}
+                      onClick={openPix ? showPendingPix : regularizeWithPix}
                     >
                       {loadingPix ? (
                         <>
@@ -1176,7 +1196,7 @@ export default function Billing() {
                         </>
                       ) : (
                         <>
-                          <QrCode size={17} /> Pagar Fatura PIX
+                          <QrCode size={17} /> {status === "PAST_DUE" && openPix ? "Pagar com PIX" : "Pagar Fatura PIX"}
                         </>
                       )}
                     </button>
@@ -1187,27 +1207,29 @@ export default function Billing() {
                       onClick={() => {
                         setError("");
                         setSuccessMessage("");
-                        setRegularizationInitialMethod("CREDIT_CARD");
+                        setRegularizationInitialMethod(cardFailure ? "CREDIT_CARD" : null);
                         setRegularizingSubscription(true);
                       }}
                     >
-                      <CreditCard size={17} /> Atualizar Cartão de Crédito
+                      <CreditCard size={17} /> {cardFailure ? "Atualizar Cartão de Crédito" : "Regularizar assinatura"}
                     </button>
                   )}
                   <div className="pending-subscription-actions">
-                    <button
-                      className="change-plan-button"
-                      type="button"
-                      disabled={loadingPix}
-                      onClick={() => {
-                        setError("");
-                        setSuccessMessage("");
-                        setRegularizationInitialMethod(paymentMethod);
-                        setRegularizingSubscription(true);
-                      }}
-                    >
-                      <CreditCard size={17} /> Alterar forma de pagamento
-                    </button>
+                    {(status === "PAST_DUE" || canChangePayment) && (
+                      <button
+                        className="change-plan-button"
+                        type="button"
+                        disabled={loadingPix}
+                        onClick={() => {
+                          setError("");
+                          setSuccessMessage("");
+                          setRegularizationInitialMethod(paymentMethod || null);
+                          setRegularizingSubscription(true);
+                        }}
+                      >
+                        <CreditCard size={17} /> Alterar forma de pagamento
+                      </button>
+                    )}
                     {businessId && (
                       <button
                         className="cancel-subscription-link"
@@ -1222,7 +1244,16 @@ export default function Billing() {
               )}
               {status === "PENDING" && !canceledSubscription && (
                 <>
-                  {hasPendingPayment && paymentMethod === "PIX" && (
+                  {pendingWithoutCharge && (subscription.plan?.code || subscription.planCode) && (
+                    <button
+                      className="billing-primary trial-subscribe-button"
+                      type="button"
+                      onClick={() => navigate(`/billing/checkout/${encodeURIComponent(subscription.plan?.code || subscription.planCode)}`)}
+                    >
+                      Gerar novo pagamento
+                    </button>
+                  )}
+                  {openPix && (
                     <button
                       className="billing-primary trial-subscribe-button"
                       type="button"
@@ -1256,18 +1287,20 @@ export default function Billing() {
                     </button>
                   )}
                   <div className="pending-subscription-actions">
-                    <button
-                      className="change-plan-button"
-                      type="button"
-                      onClick={() => {
-                        setError("");
-                        setSuccessMessage("");
-                        setUpdatingRejectedCard(false);
-                        setUpdatingCard(true);
-                      }}
-                    >
-                      <CreditCard size={17} /> Alterar forma de pagamento
-                    </button>
+                    {canChangePayment && (
+                      <button
+                        className="change-plan-button"
+                        type="button"
+                        onClick={() => {
+                          setError("");
+                          setSuccessMessage("");
+                          setUpdatingRejectedCard(false);
+                          setUpdatingCard(true);
+                        }}
+                      >
+                        <CreditCard size={17} /> Alterar forma de pagamento
+                      </button>
+                    )}
                     {businessId && (
                       <button
                         className="cancel-subscription-link"
@@ -1375,7 +1408,7 @@ export default function Billing() {
             </>
           )}
 
-          {canceledSubscriptionExpired && loadingPlans && (
+          {showPlanSelection && loadingPlans && (
             <p className="billing-loading">Carregando planos...</p>
           )}
 
@@ -1384,14 +1417,14 @@ export default function Billing() {
               <div className="plans-grid">
                 {plans.map((plan) => (
                   <article
-                    className={`plan-card${!canceledSubscriptionExpired && status !== "EXPIRED" && matchesCurrentPlan(plan, subscription) ? " current-plan" : ""}`}
+                    className={`plan-card${!showPlanSelection && status !== "EXPIRED" && matchesCurrentPlan(plan, subscription) ? " current-plan" : ""}`}
                     key={plan.id || plan.code}
                   >
                     <div className="plan-card-labels">
                       <span className="step">
                         {plan.billingCycle === "YEARLY" ? "ANUAL" : "MENSAL"}
                       </span>
-                      {!canceledSubscriptionExpired && status !== "EXPIRED" && matchesCurrentPlan(plan, subscription) && (
+                      {!showPlanSelection && status !== "EXPIRED" && matchesCurrentPlan(plan, subscription) && (
                         <span className="current-plan-badge">Plano atual</span>
                       )}
                     </div>
@@ -1405,13 +1438,13 @@ export default function Billing() {
                       className="billing-primary"
                       type="button"
                       disabled={
-                        !canceledSubscriptionExpired &&
+                        !showPlanSelection &&
                         matchesCurrentPlan(plan, subscription)
                       }
                       onClick={() => subscribe(plan)}
                     >
                       {matchesCurrentPlan(plan, subscription) &&
-                      !canceledSubscriptionExpired
+                      !showPlanSelection
                           ? "Seu plano atual"
                           : "Escolher plano"}
                     </button>

@@ -1314,14 +1314,14 @@ export default function Billing() {
                 </>
               )}
               {hasValidCanceledDays && (
-                <div className="pending-subscription-actions">
+                <div className="pending-subscription-actions reactivation-actions">
                   <p>
                     Sua assinatura será reativada no plano atual sem cobrança
                     hoje. A próxima renovação ocorrerá em{" "}
                     {formatDate(periodEnd)}.
                   </p>
                   <button
-                    className="billing-primary trial-subscribe-button"
+                    className="billing-primary"
                     type="button"
                     disabled={reactivatingSubscription}
                     onClick={() => paymentMethod === "CREDIT_CARD" && !savedCreditCard

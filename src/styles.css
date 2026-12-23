@@ -7711,6 +7711,13 @@ main > *,
   gap: 12px;
   margin-top: 20px;
 }
+.reactivation-actions {
+  align-items: center;
+  justify-content: space-between;
+}
+.reactivation-actions p {
+  margin: 0;
+}
 .pending-subscription-actions button {
   display: inline-flex;
   align-items: center;

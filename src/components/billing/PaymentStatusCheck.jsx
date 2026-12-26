@@ -4,7 +4,7 @@ import { getMySubscription } from "../../services/billing";
 const MAX_ATTEMPTS = 13;
 const INTERVAL_MS = 4000;
 
-export default function PaymentStatusCheck({ onActive, successMessage }) {
+export default function PaymentStatusCheck({ onResult }) {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("");
   const [verify, setVerify] = useState(null);
@@ -26,9 +26,8 @@ export default function PaymentStatusCheck({ onActive, successMessage }) {
       try {
         const subscription = await getMySubscription(controller.signal);
         if (!active) return;
-        if (subscription?.status?.toUpperCase() === "ACTIVE") {
+        if (onResult(subscription)) {
           active = false;
-          onActive(subscription, successMessage);
           return;
         }
         if (manual) setMessage("Pagamento ainda em confirmação, aguarde alguns instantes.");
@@ -40,6 +39,8 @@ export default function PaymentStatusCheck({ onActive, successMessage }) {
           setChecking(false);
           if (attempts < MAX_ATTEMPTS) {
             timer = window.setTimeout(() => check(false), INTERVAL_MS);
+          } else if (!manual) {
+            setMessage("A verificação automática terminou. Use Verificar status para consultar novamente.");
           }
         }
       }
@@ -52,7 +53,7 @@ export default function PaymentStatusCheck({ onActive, successMessage }) {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [onActive, successMessage]);
+  }, [onResult]);
 
   return (
     <div>

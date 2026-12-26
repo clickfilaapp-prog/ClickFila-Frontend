@@ -318,9 +318,9 @@ export default function Billing() {
         }
       : null;
   const hasPendingPayment = subscription?.hasPendingPayment === true;
-  const openPix = hasPendingPayment && activeMethod === "PIX";
+  const openPix = !paymentWait && hasPendingPayment && activeMethod === "PIX";
   const pendingWithoutCharge = status === "PENDING" && subscription?.hasPendingPayment === false;
-  const canChangePayment = hasPendingPayment || Boolean(subscription?.gatewaySubscriptionId?.trim());
+  const canChangePayment = !paymentWait && (hasPendingPayment || Boolean(subscription?.gatewaySubscriptionId?.trim()));
   const cardFailure = paymentMethod === "CREDIT_CARD" &&
     (status !== "SUSPENDED" || hasPendingPayment);
   const showPlanSelection = canceledSubscriptionExpired || expiredTrial;
@@ -672,6 +672,31 @@ export default function Billing() {
     setSuccessMessage(message);
   }, []);
 
+  const handlePaymentResult = useCallback((updated) => {
+    const nextStatus = updated?.status?.toUpperCase();
+    if (nextStatus === "ACTIVE") {
+      finishRegularization(updated, paymentWait.successMessage);
+      return true;
+    }
+
+    setSubscription(updated);
+    // A regularização pode começar com a assinatura suspensa ou em atraso.
+    const initial = paymentWait.initial;
+    if (nextStatus === "PENDING") {
+      if (!initial || (
+        updated.hasPendingPayment === initial.hasPendingPayment &&
+        updated.activePaymentMethod === initial.activePaymentMethod
+      )) return false;
+    } else if (!initial && nextStatus === status && ["PAST_DUE", "SUSPENDED"].includes(status)) {
+      return false;
+    }
+
+    setPaymentWait(null);
+    clearProfessionalDashboardCache();
+    setError(`Pagamento não confirmado. Situação da assinatura: ${STATUS_LABELS[nextStatus] || nextStatus || "indisponível"}.`);
+    return true;
+  }, [finishRegularization, paymentWait, status]);
+
   async function submitRegularization(payload) {
     let response;
     try {
@@ -687,6 +712,7 @@ export default function Billing() {
           finishRegularization(updated, "Sua assinatura já está ativa!");
           return;
         }
+        setSubscription(updated);
         throw new Error(error.data?.message || error.message);
       }
       if (error.status === 503 && error.data?.errorCode === "GATEWAY_UNAVAILABLE") {
@@ -737,7 +763,7 @@ export default function Billing() {
         )}
         {paymentWait?.pix && status !== "ACTIVE" && (
           <PixPaymentModal pixData={paymentWait.pix} onClose={closePixModal}>
-            <PaymentStatusCheck onActive={finishRegularization} />
+            <PaymentStatusCheck onResult={handlePaymentResult} />
           </PixPaymentModal>
         )}
         {confirmReactivate && (
@@ -820,6 +846,7 @@ export default function Billing() {
               } else if (status === "PENDING") {
                 clearProfessionalDashboardCache();
                 setPaymentWait({
+                  initial: subscription,
                   message: "Pagamento em análise pela operadora.",
                   attempt: Date.now(),
                   successMessage: "Pagamento confirmado! Acesso liberado.",
@@ -1175,8 +1202,7 @@ export default function Billing() {
                   </p>
                   <PaymentStatusCheck
                     key={paymentWait.attempt}
-                    onActive={finishRegularization}
-                    successMessage={paymentWait.successMessage}
+                    onResult={handlePaymentResult}
                   />
                 </div>
               )}
@@ -1244,7 +1270,7 @@ export default function Billing() {
               )}
               {status === "PENDING" && !canceledSubscription && (
                 <>
-                  {pendingWithoutCharge && (subscription.plan?.code || subscription.planCode) && (
+                  {!paymentWait && pendingWithoutCharge && (subscription.plan?.code || subscription.planCode) && (
                     <button
                       className="billing-primary trial-subscribe-button"
                       type="button"
@@ -1272,7 +1298,7 @@ export default function Billing() {
                       )}
                     </button>
                   )}
-                  {hasPendingPayment && paymentMethod === "CREDIT_CARD" && (
+                  {!paymentWait && hasPendingPayment && paymentMethod === "CREDIT_CARD" && (
                     <button
                       className="billing-primary trial-subscribe-button"
                       type="button"

@@ -7071,7 +7071,7 @@ main > *,
 .billing-main {
   width: min(1120px, calc(100% - 32px));
   margin: 0 auto;
-  padding: 42px 0 70px;
+  padding: 42px 0 calc(104px + env(safe-area-inset-bottom, 0px));
 }
 .subscription-summary,
 .plans-section,
